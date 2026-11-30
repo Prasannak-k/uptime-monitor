@@ -1,0 +1,70 @@
+import { Router } from "express";
+import mongoose from "mongoose";
+import Monitor from "../models/Monitor.js";
+import CheckResult from "../models/CheckResult.js";
+import * as scheduler from "../services/scheduler.js";
+
+const router = Router();
+
+const validUrl = (u) => {
+  try {
+    return ["http:", "https:"].includes(new URL(u).protocol);
+  } catch {
+    return false;
+  }
+};
+
+router.param("id", (req, res, next, id) =>
+  mongoose.isValidObjectId(id) ? next() : res.status(400).json({ error: "Invalid id" })
+);
+
+const owned = (req) => Monitor.findOne({ _id: req.params.id, userId: req.user.uid });
+
+// List my monitors
+router.get("/", async (req, res) => {
+  res.json(await Monitor.find({ userId: req.user.uid }).sort({ createdAt: -1 }));
+});
+
+// Create
+router.post("/", async (req, res) => {
+  const { name, url, intervalSec = 60, timeoutMs = 10000 } = req.body;
+  if (!name || !validUrl(url))
+    return res.status(400).json({ error: "name and a valid http(s) url are required" });
+
+  const monitor = await Monitor.create({
+    userId: req.user.uid,
+    name,
+    url,
+    intervalSec: Math.max(30, Number(intervalSec)),
+    timeoutMs: Math.min(30000, Number(timeoutMs)),
+  });
+  scheduler.schedule(monitor);
+  res.status(201).json(monitor);
+});
+
+// Update
+router.patch("/:id", async (req, res) => {
+  const monitor = await owned(req);
+  if (!monitor) return res.status(404).json({ error: "Not found" });
+
+  const { name, intervalSec, active } = req.body;
+  if (name !== undefined) monitor.name = name;
+  if (intervalSec !== undefined) monitor.intervalSec = Math.max(30, Number(intervalSec));
+  if (active !== undefined) monitor.active = !!active;
+  await monitor.save();
+  monitor.active ? scheduler.schedule(monitor) : scheduler.unschedule(monitor._id);
+  res.json(monitor);
+});
+
+// Delete
+router.delete("/:id", async (req, res) => {
+  const monitor = await owned(req);
+  if (!monitor) return res.status(404).json({ error: "Not found" });
+
+  scheduler.unschedule(monitor._id);
+  await CheckResult.deleteMany({ monitorId: monitor._id });
+  await monitor.deleteOne();
+  res.status(204).end();
+});
+
+export default router;

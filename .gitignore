@@ -1,0 +1,20 @@
+# secrets
+.env
+.env*
+*.pem
+*.key
+*.p12
+*.jks
+serviceaccountkey.json
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+
+# dependencies and build output
+node_modules
+.next
+dist
+build
+
+# logs and OS junk
+*.log
+.DS_Store
