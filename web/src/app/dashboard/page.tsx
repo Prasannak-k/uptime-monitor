@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { useSockets } from "@/hooks/useSockets";
+import { useSockets } from "@/hooks/useSocket";
 
 type Monitor = {
   _id: string;

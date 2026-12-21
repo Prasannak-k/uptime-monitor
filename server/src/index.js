@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import { requireAuth } from "./middleware/auth.js";
 import monitorRoutes from "./routes/monitors.js";
 import * as scheduler from "./services/scheduler.js";
+import { initSocket } from "./socket.js";
 
 const app = express();
 app.use(helmet());
@@ -27,9 +28,9 @@ const io =  initSocket(server);
 await mongoose.connect(process.env.MONGODB_URI);
 console.log("Connected to MongoDB");
 
-schduler.init(io);
+scheduler.init(io);
 await scheduler.loadAll();
 
-app.listen(process.env.PORT, () =>
+server.listen(process.env.PORT, () =>
   console.log(`API running on http://localhost:${process.env.PORT}`)
 );
