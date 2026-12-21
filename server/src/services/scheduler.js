@@ -4,6 +4,11 @@ import { runCheck } from "./checker.js";
 
 const timers = new Map();
 const running = new Set();
+let io;
+
+export const init = (socketServer) => {
+  io = socketServer;
+};
 
 export async function loadAll() {
   const monitors = await Monitor.find({ active: true });
@@ -36,8 +41,9 @@ async function execute(id) {
     const ts = new Date();
     await CheckResult.create({ monitorId: monitor._id, ts, ...result });
 
+    const previous = monitor.currentStatus;
     const status = result.up ? "up" : "down";
-    const changed = monitor.currentStatus !== status;
+    const changed = previous !== status;
 
     monitor.currentStatus = status;
     monitor.lastStatusCode = result.statusCode;
@@ -46,7 +52,26 @@ async function execute(id) {
     if (changed) monitor.lastStatusChangeAt = ts;
     await monitor.save();
 
-    console.log(`[check] ${monitor.name} -> ${status} (${result.statusCode ?? result.error}, ${result.latencyMs}ms)`);
+    console.log(
+      `[check] ${monitor.name} -> ${status} (${result.statusCode ?? result.error}, ${result.latencyMs}ms)`
+    );
+
+    // Live update for the dashboard
+    const room = `user:${monitor.userId}`;
+    io?.to(room).emit("check:result", { monitorId: id, ts, ...result });
+
+    // Notify only on transitions (skip the very first "up")
+    if (changed && !(previous === "unknown" && status === "up")) {
+      io?.to(room).emit("notification", {
+        monitorId: id,
+        status,
+        message:
+          status === "up"
+            ? `${monitor.name} is back up`
+            : `${monitor.name} is down`,
+        ts,
+      });
+    }
   } catch (err) {
     console.error("Check failed to execute:", err);
   } finally {

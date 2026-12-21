@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { useSockets } from "@/hooks/useSockets";
 
 type Monitor = {
   _id: string;
@@ -8,14 +9,17 @@ type Monitor = {
   url: string;
   intervalSec: number;
   currentStatus: "up" | "down" | "unknown";
-  lastStatusCode?: number;
+  lastStatusCode?: number | null;
   lastLatencyMs?: number;
 };
+
+type Toast = { id: number; message: string; status: "up" | "down" };
 
 const dot = { up: "bg-green-500", down: "bg-red-500", unknown: "bg-gray-400" };
 
 export default function Dashboard() {
   const [monitors, setMonitors] = useState<Monitor[]>([]);
+  const [toasts, setToasts] = useState<Toast[]>([]);
   const [form, setForm] = useState({ name: "", url: "", intervalSec: 60 });
   const [error, setError] = useState("");
 
@@ -29,9 +33,30 @@ export default function Dashboard() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 10000); // temporary: replaced by WebSockets in Milestone 5
-    return () => clearInterval(t);
   }, [load]);
+
+  useSockets({
+    // runs on first connect and after any reconnect
+    connect: () => load(),
+    "check:result": (r) =>
+      setMonitors((prev) =>
+        prev.map((m) =>
+          m._id === r.monitorId
+            ? {
+                ...m,
+                currentStatus: r.up ? "up" : "down",
+                lastStatusCode: r.statusCode,
+                lastLatencyMs: r.latencyMs,
+              }
+            : m
+        )
+      ),
+    notification: (n) => {
+      const id = Date.now() + Math.random();
+      setToasts((t) => [...t, { id, message: n.message, status: n.status }]);
+      setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000);
+    },
+  });
 
   const add = async () => {
     setError("");
@@ -51,6 +76,19 @@ export default function Dashboard() {
 
   return (
     <>
+      <div className="fixed right-4 top-4 z-50 space-y-2">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className={`rounded px-4 py-2 text-white shadow ${
+              t.status === "down" ? "bg-red-600" : "bg-green-600"
+            }`}
+          >
+            {t.message}
+          </div>
+        ))}
+      </div>
+
       <section className="mb-6 flex flex-wrap gap-2">
         <input
           className="rounded border p-2"
@@ -94,7 +132,10 @@ export default function Dashboard() {
               </div>
               <div className="text-gray-500">every {m.intervalSec}s</div>
             </div>
-            <button className="text-sm text-red-600 underline" onClick={() => remove(m._id)}>
+            <button
+              className="text-sm text-red-600 underline"
+              onClick={() => remove(m._id)}
+            >
               Delete
             </button>
           </li>

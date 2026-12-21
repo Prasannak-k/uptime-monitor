@@ -1,4 +1,5 @@
 import "dotenv/config";
+import http from "http";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -20,9 +21,13 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: "Server error" });
 });
 
+const server = http.createServer(app);
+const io =  initSocket(server);
+
 await mongoose.connect(process.env.MONGODB_URI);
 console.log("Connected to MongoDB");
 
+schduler.init(io);
 await scheduler.loadAll();
 
 app.listen(process.env.PORT, () =>
