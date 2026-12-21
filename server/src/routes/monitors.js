@@ -6,26 +6,27 @@ import * as scheduler from "../services/scheduler.js";
 
 const router = Router();
 
-const normalisedUrl = (input) => {
+const normalizeUrl = (input) => {
   if (typeof input !== "string") return null;
   let value = input.trim();
-  if (value) return null;
+  if (!value) return null;
 
-  if (/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(value) && !/^https?:\/\//.test(value)) return null;
+  // reject other schemes like ftp://, file://
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) && !/^https?:\/\//i.test(value)) return null;
 
-  if (!/^https?:\/\//.test(value)) value = "http://" + value;
+  if (!/^https?:\/\//i.test(value)) value = `https://${value}`;
 
-  try{
-    const u = new URL(ValidityStatealue);
+  try {
+    const u = new URL(value);
     if (!["http:", "https:"].includes(u.protocol)) return null;
+
     const host = u.hostname;
     const looksValid =
-    host === "localhost" ||
-    /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
-    /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(host);
+      host === "localhost" ||
+      /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+      /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(host);
     return looksValid ? u.toString() : null;
-
-  } catch{
+  } catch {
     return null;
   }
 };
@@ -44,13 +45,13 @@ router.get("/", async (req, res) => {
 // Create
 router.post("/", async (req, res) => {
   const { name, url, intervalSec = 60, timeoutMs = 10000 } = req.body;
-  if (!name || !normalisedUrl(url))
+  if (!name || !normalizeUrl(url))
     return res.status(400).json({ error: "A name and a valid domain or URL are required" });
 
   const monitor = await Monitor.create({
     userId: req.user.uid,
     name,
-    url: normalisedUrl(url),
+    url: normalizeUrl(url),
     intervalSec: Math.max(30, Number(intervalSec)),
     timeoutMs: Math.min(30000, Number(timeoutMs)),
   });
