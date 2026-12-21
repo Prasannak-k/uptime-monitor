@@ -60,7 +60,7 @@ export default function Dashboard() {
         />
         <input
           className="min-w-64 flex-1 rounded border p-2"
-          placeholder="https://api.example.com/health"
+          placeholder="example.com or https://api.example.com/health"
           value={form.url}
           onChange={(e) => setForm({ ...form, url: e.target.value })}
         />
